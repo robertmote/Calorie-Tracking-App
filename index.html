@@ -38,6 +38,9 @@
   </nav>
   <nav class="menu">
     <button class="link" id="recipesBtn">Recipes</button>
+    <button class="icon" id="weekBtn" aria-label="Last 7 days">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-6M12 20V6M17 20v-9"/></svg>
+    </button>
     <button class="icon" id="achBtn" aria-label="Achievements">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5a2.5 2.5 0 0 0 2.6 4M17 6h2.5a2.5 2.5 0 0 1-2.6 4M12 14v4M8 21h8M9.5 18h5v3h-5z"/></svg>
     </button>
@@ -143,7 +146,7 @@
     </div>
     <ul id="results"></ul>
     <div class="grid">
-      <label class="wide">Food name<input name="name" required></label>
+      <label class="wide">Food name<input name="name" placeholder="Leave blank for a quick add"></label>
       <label>Serving<input name="unit" value="serving" required></label>
       <label>Servings<input name="qty" type="number" step="any" min="0" value="1" required></label>
       <label>Calories<input name="kcal" type="number" step="any" min="0" required></label>
@@ -154,6 +157,28 @@
     <small id="added" role="status" aria-live="polite"></small>
     <div class="actions"><button type="button" data-cancel>Cancel</button><button type="button" id="addMore">Add another</button><button value="ok" id="addOk">Add</button></div>
   </form>
+</dialog>
+
+<dialog id="entryDlg" aria-labelledby="entryTitle">
+  <form method="dialog">
+    <h2 id="entryTitle"></h2>
+    <p><small id="entryUnit"></small></p>
+    <div class="grid">
+      <label>Servings<input name="qty" type="number" step="any" min="0" required></label>
+      <label>Meal<select name="meal"></select></label>
+    </div>
+    <p id="entryTotal" aria-live="polite"></p>
+    <div class="actions"><button type="button" id="entryDel">Remove</button><button type="button" data-cancel>Cancel</button><button value="ok">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="weekDlg" aria-labelledby="weekTitle">
+  <h2 id="weekTitle">Last 7 days</h2>
+  <p id="weekRange"></p>
+  <svg id="weekChart" viewBox="0 0 320 170" role="img" aria-label="Calories each day"></svg>
+  <p id="weekNote"></p>
+  <table class="totals" id="weekAvg"></table>
+  <form method="dialog" class="actions"><button>Close</button></form>
 </dialog>
 
 <dialog id="scanDlg" aria-label="Scan barcode">

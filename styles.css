@@ -201,7 +201,7 @@ button.icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; s
    Meals, water and list rows
    ========================================================================== */
 .meal { margin-top: 26px; }
-.meal-actions { display: flex; justify-content: space-between; }
+.meal-actions { display: flex; justify-content: space-between; gap: 12px; }
 
 .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .row div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -247,6 +247,16 @@ button.icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; s
   scroll-snap-align: end;
 }
 .swipe-hint { margin: 16px 0 -14px; }
+
+/* Edit a logged food */
+#entryDlg .grid { grid-template-columns: 1fr 1fr; }
+#entryUnit { display: block; }
+#entryTotal { font-variant-numeric: tabular-nums; }
+#entryDel { margin-right: auto; border-color: var(--bad); color: var(--bad); }
+
+/* Weekly view */
+#weekChart { width: 100%; height: auto; }
+#weekChart text { font-family: var(--font); font-variant-numeric: tabular-nums; }
 
 .cups { display: grid; grid-template-columns: repeat(8, max-content); gap: 2px; padding: 10px 0 2px; }
 .cups button { padding: 7px 6px; border: 0; border-radius: 6px; color: var(--fg); }

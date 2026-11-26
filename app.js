@@ -35,6 +35,7 @@ const RECIPE_UNIT = 'serving (recipe)';
 function migrate(s) {
   s.goals = { kcal: 2000, p: 150, c: 200, f: 65, ...s.goals };
   s.foods = Array.isArray(s.foods) ? s.foods : [];
+  s.meals = Array.isArray(s.meals) ? s.meals : []; // saved meals: { name, items: [entry without meal/at] }
   s.days = s.days && typeof s.days === 'object' ? s.days : {};
   for (const [k, d] of Object.entries(s.days)) {
     if (!Array.isArray(d.entries)) d.entries = [];
@@ -178,7 +179,8 @@ function renderLabel(d) {
 }
 
 // A food row. Swiping left reveals Remove using native scrolling with snap points (see .swipe in styles.css).
-const entryRow = (e, attr) => `<div class="swipe"><div class="row">
+// Diary rows pass `edit` (the entry's index): tapping them opens the edit sheet.
+const entryRow = (e, attr, edit) => `<div class="swipe"><div class="row"${edit == null ? '' : ` data-entry="${edit}" role="button" tabindex="0" aria-label="Edit ${esc(e.name)}"`}>
   <div>${esc(e.name)}<small>${+(+e.qty).toFixed(2)} × ${esc(e.unit)}<span class="mac">P ${r(e.p * e.qty)} C ${r(e.c * e.qty)} F ${r(e.f * e.qty)}</span></small></div>
   <span>${r(e.kcal * e.qty)}</span>
 </div><button type="button" class="swipe-del" ${attr} aria-label="Remove ${esc(e.name)}">Remove</button></div>`;
@@ -188,15 +190,15 @@ const expandMeal = m => { if (S.collapsed) delete S.collapsed[m]; };
 
 function renderMeals(d) {
   // A one-time pointer to the swipe gesture, until the first food is removed.
-  const hint = d.entries.length && !S.swiped ? '<p class="swipe-hint"><small>Swipe a food left to remove it.</small></p>' : '';
+  const hint = d.entries.length && !S.swiped ? '<p class="swipe-hint"><small>Tap a food to change it, or swipe it left to remove it.</small></p>' : '';
   $('#meals').innerHTML = hint + MEALS.map(m => {
     const items = d.entries.map((e, i) => [e, i]).filter(([e]) => e.meal === m);
     const open = !S.collapsed?.[m], kcal = r(totals(items.map(([e]) => e)).kcal);
     const title = !items.length ? m : `<button type="button" class="meal-toggle" data-toggle="${m}" aria-expanded="${open}">${m}${open ? '' : `<small>${items.length} ${items.length === 1 ? 'food' : 'foods'}</small>`}${CHEVRON}</button>`;
     return `<section class="meal">
       <h2>${title}<span>${kcal}</span></h2>
-      ${open ? items.map(([e, i]) => entryRow(e, `data-del="${i}"`)).join('') : ''}
-      <div class="meal-actions"><button class="link" data-add="${m}">+ Add food</button><button class="link" data-copy="${m}">Copy yesterday</button></div>
+      ${open ? items.map(([e, i]) => entryRow(e, `data-del="${i}"`, i)).join('') : ''}
+      <div class="meal-actions"><button class="link" data-add="${m}">+ Add food</button>${items.length ? `<button class="link" data-savemeal="${m}">Save meal</button>` : ''}<button class="link" data-copy="${m}">Copy yesterday</button></div>
     </section>`;
   }).join('') + waterSection(d);
 }
@@ -220,8 +222,9 @@ $('#meals').onclick = e => {
     save(); render();
     return $(`[data-toggle="${m}"]`).focus(); // keep keyboard and screen reader users on the same button
   }
-  const { del, add, copy } = e.target.dataset;
+  const { del, add, copy, savemeal } = e.target.dataset;
   if (del != null) { day().entries.splice(+del, 1); S.swiped = true; save(); render(); }
+  if (savemeal) saveMeal(savemeal);
   if (add) openAdd(add);
   if (copy) {
     const prev = S.days[addDays(date, -1)]?.entries.filter(x => x.meal === copy) || [];
@@ -263,7 +266,12 @@ document.addEventListener('click', e => {
   if (cancel) cancel.closest('dialog').close('cancel');
   // Tapping a food row also reveals (or hides) its Remove button, for anyone who doesn't swipe.
   const row = e.target.closest('.swipe > .row');
-  if (row) { const swipe = row.parentElement; swipe.scrollTo({ left: swipe.scrollLeft > 0 ? 0 : swipe.scrollWidth }); }
+  if (row?.dataset.entry != null) openEntry(+row.dataset.entry);
+  else if (row) { const swipe = row.parentElement; swipe.scrollTo({ left: swipe.scrollLeft > 0 ? 0 : swipe.scrollWidth }); }
+});
+// Editable food rows act as buttons for keyboards too.
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-entry]')) { e.preventDefault(); e.target.click(); }
 });
 // Only one Remove button open at a time: touching anywhere else closes it.
 document.addEventListener('pointerdown', e => {
@@ -282,6 +290,85 @@ document.addEventListener('visibilitychange', () => {
   shownToday = now;
   render();
 });
+
+// ---------- Edit a logged food: servings and meal, or remove it ----------
+const eForm = $('#entryDlg form');
+eForm.meal.innerHTML = MEALS.map(m => `<option>${m}</option>`).join('');
+let editEntry = null; // the diary entry being edited
+function openEntry(i) {
+  editEntry = viewDay().entries[i];
+  if (!editEntry) return;
+  $('#entryTitle').textContent = editEntry.name;
+  $('#entryUnit').textContent = `Per ${editEntry.unit}: ${num(editEntry.kcal)} kcal, P ${r(editEntry.p)} C ${r(editEntry.c)} F ${r(editEntry.f)}`;
+  eForm.qty.value = +(+editEntry.qty).toFixed(2);
+  eForm.meal.value = editEntry.meal;
+  showEntryTotal();
+  $('#entryDlg').showModal();
+}
+function showEntryTotal() {
+  const q = +eForm.qty.value || 0, e = editEntry;
+  $('#entryTotal').innerHTML = `<b>${num(e.kcal * q)} kcal</b><span class="mac">P ${r(e.p * q)} C ${r(e.c * q)} F ${r(e.f * q)}</span>`;
+}
+eForm.oninput = showEntryTotal;
+$('#entryDlg').onclose = () => {
+  if (closedWith($('#entryDlg')) !== 'ok' || !editEntry) return;
+  editEntry.qty = +eForm.qty.value || editEntry.qty;
+  editEntry.meal = eForm.meal.value;
+  expandMeal(editEntry.meal);
+  save(); render();
+};
+$('#entryDel').onclick = () => {
+  const list = day().entries;
+  list.splice(list.indexOf(editEntry), 1);
+  $('#entryDlg').close('cancel');
+  save(); render();
+};
+
+// ---------- Saved meals: a meal's foods saved under a name, added again from the Add food list ----------
+function saveMeal(m) {
+  const items = viewDay().entries.filter(e => e.meal === m).map(({ meal, at, ...e }) => e);
+  const name = prompt(`Name this meal (${items.length} ${items.length === 1 ? 'food' : 'foods'}):`, `My ${m.toLowerCase()}`)?.trim();
+  if (!name) return;
+  S.meals = [{ name, items }, ...S.meals.filter(x => x.name !== name)]; // same name replaces the old one
+  save();
+  toast(`<b>Saved "${esc(name)}"</b><small>Find it at the top of the Add food list.</small>`);
+}
+// Saved meals as Add food results: their totals per serving of the whole meal.
+const mealHits = q => S.meals.filter(m => m.name.toLowerCase().includes(q.toLowerCase()))
+  .map(m => ({ name: m.name, unit: SAVED_MEAL, items: m.items, ...totals(m.items) }));
+const SAVED_MEAL = 'saved meal';
+
+// ---------- Weekly view: calories for the 7 days ending on the viewed day, and average macros ----------
+$('#weekBtn').onclick = () => {
+  const keys = [6, 5, 4, 3, 2, 1, 0].map(n => addDays(date, -n)), g = S.goals;
+  const days = keys.map(k => ({ k, on: logged(k), t: totals(S.days[k]?.entries || []) }));
+  const done = days.filter(d => d.on), avg = k => done.length ? done.reduce((s, d) => s + d.t[k], 0) / done.length : 0;
+  $('#weekRange').innerHTML = `<small>${fmtDate(keys[0])} to ${fmtDate(keys[6])}. Tap a day to open it.</small>`;
+
+  const W = 320, H = 170, T = 18, B = 22, slot = W / 7, bw = 26;
+  const top = Math.max(g.kcal * 1.25, ...days.map(d => d.t.kcal)) || 1, y = v => T + (1 - v / top) * (H - T - B);
+  $('#weekChart').innerHTML = days.map((d, i) => {
+    const x = i * slot + slot / 2, label = fmtDate(d.k, { weekday: 'short' });
+    const bar = d.on ? `<rect x="${x - bw / 2}" y="${y(d.t.kcal)}" width="${bw}" height="${H - B - y(d.t.kcal)}" rx="3" fill="${d.t.kcal > g.kcal ? 'var(--bad)' : 'var(--accent)'}"/>
+      <text x="${x}" y="${y(d.t.kcal) - 5}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--fg)">${num(d.t.kcal)}</text>` : '';
+    return `<g data-day="${d.k}" cursor="pointer"><rect x="${i * slot}" y="0" width="${slot}" height="${H}" fill="transparent"/>${bar}
+      <text x="${x}" y="${H - 6}" text-anchor="middle" font-size="10" fill="var(--muted)" font-weight="${d.k === date ? 800 : 400}">${label}</text></g>`;
+  }).join('') + `<line x1="0" x2="${W}" y1="${y(g.kcal)}" y2="${y(g.kcal)}" stroke="var(--fg)" stroke-dasharray="4 4"/>
+    <line x1="0" x2="${W}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>`;
+  $('#weekChart').setAttribute('aria-label', 'Calories each day: ' + days.map(d => `${fmtDate(d.k, { weekday: 'long' })} ${d.on ? num(d.t.kcal) : 'nothing logged'}`).join(', ') + `. Goal ${num(g.kcal)}.`);
+
+  const diff = r(avg('kcal') - g.kcal);
+  $('#weekNote').innerHTML = !done.length ? '<small>Nothing logged in these 7 days.</small>'
+    : `Average <b>${num(avg('kcal'))} kcal</b> a day, <span class="${diff > 0 ? 'bad' : ''}">${num(Math.abs(diff))} ${diff > 0 ? 'over' : 'under'}</span> your ${num(g.kcal)} goal. <small>Dashed line is your goal. Averages use the ${done.length} ${done.length === 1 ? 'day' : 'days'} with food logged.</small>`;
+  const row = (k, name) => `<tr><th scope="row">${name}</th><td>${r(avg(k))}g</td><td>${r(g[k])}g</td></tr>`;
+  $('#weekAvg').innerHTML = done.length ? `<thead><tr><td></td><th scope="col">Average a day</th><th scope="col">Goal</th></tr></thead>
+    <tbody>${row('p', 'Protein')}${row('c', 'Carbs')}${row('f', 'Fat')}</tbody>` : '';
+  $('#weekDlg').showModal();
+};
+$('#weekChart').onclick = e => {
+  const g = e.target.closest('[data-day]');
+  if (g) { date = g.dataset.day; $('#weekDlg').close(); render(); }
+};
 
 // ---------- Water: stored per day in ml; cups are 8 oz (imperial) or 250 ml (metric) ----------
 const CUP_SVG = '<svg viewBox="0 0 24 28" aria-hidden="true"><path d="M5 3h14l-1.6 21a1.2 1.2 0 0 1-1.2 1H7.8a1.2 1.2 0 0 1-1.2-1z"/></svg>';
@@ -484,6 +571,7 @@ let hits = [];          // foods currently listed in the results
 let target = 'diary';   // 'diary' or 'recipe': where the Add button puts the food
 let picked = [];        // [{ food, qty }] results tapped to add together; kept across searches
 const pickOf = f => picked.find(p => sameFood(p.food, f));
+const formFilled = () => !!(form.name.value.trim() || form.kcal.value); // a blank name is a quick add
 const syncPicked = () => { $('#addOk').textContent = picked.length ? `Add (${picked.length})` : 'Add'; };
 
 const NO_SAVED_MATCH = 'Nothing saved matches. Tap Search to look it up online, or enter it below.';
@@ -495,7 +583,8 @@ function showHits(list, empty = NO_SAVED_MATCH) {
     <button type="button" class="hit" data-i="${i}" aria-pressed="${!!p}">${esc(f.name)}
       <small>${r(f.kcal)} kcal per ${esc(f.unit)}<span class="mac">P ${r(f.p)} C ${r(f.c)} F ${r(f.f)}</span></small></button>
     ${p ? `<input class="pq" type="number" step="any" min="0" value="${p.qty}" data-q="${i}" aria-label="Servings of ${esc(f.name)}">` : ''}
-    ${f.ingredients && target === 'diary' ? `<button type="button" class="link" data-edit="${i}">Edit recipe</button>` : ''}</li>`; }).join('')
+    ${f.ingredients && target === 'diary' ? `<button type="button" class="link" data-edit="${i}">Edit recipe</button>` : ''}
+    ${f.items ? `<button type="button" class="link" data-delmeal="${i}">Delete</button>` : ''}</li>`; }).join('')
     || `<li><small>${empty}</small></li>`;
 }
 // Saved foods matching q. Foods logged at this meal in the last 60 days come first, most often first;
@@ -505,7 +594,8 @@ function localHits(q) {
   if (target === 'diary') for (const [k, d] of Object.entries(S.days)) if (k >= since)
     for (const e of d.entries) if (e.meal === form.meal.value) n.set(id(e), (n.get(id(e)) || 0) + 1);
   const count = f => n.get(id(f)) || 0;
-  return S.foods.filter(f => f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => count(b) - count(a)).slice(0, 30);
+  const foods = S.foods.filter(f => f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => count(b) - count(a)).slice(0, 30);
+  return target === 'diary' ? [...mealHits(q), ...foods] : foods; // saved meals on top
 }
 form.meal.onchange = () => { searchId++; showHits(localHits($('#q').value)); }; // switching meal re-ranks the list
 
@@ -544,8 +634,16 @@ $('#q').oninput = e => { searchId++; showHits(localHits(e.target.value)); }; // 
 $('#q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); searchOnline(); } };
 $('#searchBtn').onclick = searchOnline;
 $('#results').onclick = e => {
-  const edit = e.target.dataset.edit;
+  const { edit, delmeal } = e.target.dataset;
   if (edit != null) { $('#addDlg').close('cancel'); return openRecipe(hits[edit]); }
+  if (delmeal != null) {
+    const m = hits[delmeal];
+    if (!confirm(`Delete the saved meal "${m.name}"? Foods already in your diary stay.`)) return;
+    S.meals = S.meals.filter(x => x.name !== m.name);
+    picked = picked.filter(p => p.food !== m);
+    syncPicked(); save();
+    return showHits(localHits($('#q').value));
+  }
   const hit = e.target.closest('.hit'), f = hits[hit?.dataset.i];
   if (!f) return;
   const p = pickOf(f);
@@ -560,7 +658,7 @@ $('#results').oninput = e => { const p = pickOf(hits[e.target.dataset.q] || {});
 
 // Add with foods selected and the form empty: log the selection without the form's required fields.
 $('#addOk').onclick = e => {
-  if (picked.length && !form.name.value.trim()) { e.preventDefault(); $('#addDlg').close('ok'); }
+  if (picked.length && !formFilled()) { e.preventDefault(); $('#addDlg').close('ok'); }
 };
 
 const sameFood = (a, b) => a.name === b.name && a.unit === b.unit;
@@ -573,15 +671,15 @@ $('#addDlg').onclose = () => {
   const fromScreenshot = importing;
   importing = false;
   if (closedWith($('#addDlg')) !== 'ok') return;
-  if (form.name.value.trim()) addFromForm(fromScreenshot);
+  if (formFilled()) addFromForm(fromScreenshot);
   addPicked();
 };
 
 // "Add another": log this food, then clear the form for the next one without closing the sheet.
 $('#addMore').onclick = () => {
-  if (form.name.value.trim() || !picked.length) {
+  if (formFilled() || !picked.length) {
     if (!form.reportValidity()) return;
-    addedNames.push(form.name.value.trim());
+    addedNames.push(form.name.value.trim() || QUICK_ADD);
     addFromForm(false);
   }
   addedNames.push(...picked.map(p => p.food.name));
@@ -606,16 +704,21 @@ function logFood(food, qty) {
 
 function addFromForm(fromScreenshot) {
   const fd = Object.fromEntries(new FormData(form));
-  const food = { name: fd.name.trim(), unit: fd.unit.trim() };
+  const food = { name: fd.name.trim() || QUICK_ADD, unit: fd.unit.trim() };
   NUT.forEach(k => food[k] = +fd[k] || 0);
   logFood(food, +fd.qty || 1);
-  if (!fromScreenshot) rememberFood(food); // a screenshot's per-serving numbers aren't a food to reuse on their own
+  // Not kept in My Foods: a screenshot's per-serving numbers, or a quick add (no name to find it by).
+  if (!fromScreenshot && fd.name.trim()) rememberFood(food);
   save(); render();
 }
+
+const QUICK_ADD = 'Quick add';
 
 function addPicked() {
   if (!picked.length) return;
   for (const { food: f, qty } of picked) {
+    // A saved meal logs each of its foods, scaled by how many of the meal were picked.
+    if (f.items) { f.items.forEach(({ qty: q, ...food }) => logFood(food, q * qty)); continue; }
     const food = { name: f.name, unit: f.unit };
     NUT.forEach(k => food[k] = +(+f[k] || 0).toFixed(1));
     logFood(food, qty);

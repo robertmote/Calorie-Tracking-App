@@ -4,12 +4,13 @@ A free calorie, macro and water tracker that runs in your phone's browser. Your 
 
 ## Features
 
-- **Food diary**: Breakfast, Lunch, Dinner and Snacks, with a week strip to jump between days and "Copy yesterday" for repeat meals. Tap a meal name to expand or collapse it, and swipe a food left to remove it. Foods you often eat at that meal are listed first. Tap several saved foods or search results to add them together, each with its own servings, or use **Add another** to log foods one after another without closing the sheet.
+- **Food diary**: Breakfast, Lunch, Dinner and Snacks, with a week strip to jump between days and "Copy yesterday" for repeat meals. Tap a meal name to expand or collapse it. Tap a food to change its servings or move it to another meal, or swipe it left to remove it. **Save meal** keeps a meal's foods under a name so you can add them all again any day from the top of the Add food list. Foods you often eat at that meal are listed first. Tap several saved foods or search results to add them together, each with its own servings, or use **Add another** to log foods one after another without closing the sheet. Leave the food name blank to quick add just calories (and macros if you like).
 - **Nutrition Facts summary**: calories left and % of goal for fat, carbs and protein.
 - **Food search**: USDA FoodData Central for text searches, Open Food Facts for barcodes, plus camera barcode scanning.
 - **My Foods and recipes**: everything you log is saved for quick re-use. **Recipes** (top of the diary) lists every recipe with its per-serving nutrition; tap one to view or edit it, or create a new one. Recipes show whole-recipe and per-serving totals as you build them.
 - **Import recipes from screenshots**: in **Recipes → New recipe → Import from screenshot**, pick a screenshot from another app (e.g. MyFitnessPal). The text is read on your phone (nothing is uploaded), the name, servings and per-serving calories, protein, carbs and fat are filled in, and you check them before saving.
 - **Goals**: calculated from your profile (Mifflin-St Jeor), with a lose/maintain/gain rate, goal weight and daily water goal.
+- **Weekly view**: the chart button shows calories for the last 7 days against your goal, plus average calories and macros. Tap a day to open it.
 - **Water tracker**: tap cups to log water.
 - **Progress**: weight chart, daily logging streak, and 41 achievements (two of them secret).
 - **Settings**: lbs/in or kg/cm, and backup export and restore.
